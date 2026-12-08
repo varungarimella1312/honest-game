@@ -21,6 +21,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
-- Apple Design Skill: For all UI design, layout, styling, and frontend review tasks, follow `.agents/skills/apple-design/SKILL.md` and consult relevant files in `.agents/skills/apple-design/references/hig/` (translating Apple HIG principles cleanly into Next.js + Tailwind CSS).
-
 <!-- END:nextjs-agent-upgrade -->
