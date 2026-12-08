@@ -3,14 +3,22 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import {
-  ChevronLeft,
-  Gamepad2,
-  MessageSquare,
-  Plus,
-} from "lucide-react";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { ChevronLeft, Gamepad2 } from "lucide-react";
 import { GameStats } from "@/components/GameStats";
+import { LogModal, type ExistingUserLog } from "@/components/LogModal";
+import { ReviewList, type ReviewEntry } from "@/components/ReviewList";
+import { db } from "@/db";
+import { logs, profiles } from "@/db/schema";
 import { getGameStats, getOrCacheGameBySlug } from "@/lib/games";
+import { createClient } from "@/lib/supabase/server";
+
+const REVIEW_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
 
 function GameDetailSkeleton() {
   return (
@@ -52,8 +60,68 @@ async function GameDetailContent({
     notFound();
   }
 
-  const stats = await getGameStats(game.id);
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const [stats, rawReviews, existingLogRows] = await Promise.all([
+    getGameStats(game.id),
+    db
+      .select({
+        id: logs.id,
+        username: profiles.username,
+        rating: logs.rating,
+        status: logs.status,
+        completionTier: logs.completionTier,
+        hoursPlayed: logs.hoursPlayed,
+        platform: logs.platform,
+        reviewText: logs.reviewText,
+        hasSpoiler: logs.hasSpoiler,
+        loggedAt: logs.loggedAt,
+      })
+      .from(logs)
+      .innerJoin(profiles, eq(logs.userId, profiles.id))
+      .where(and(eq(logs.gameId, game.id), isNotNull(logs.reviewText)))
+      .orderBy(desc(logs.loggedAt)),
+    user
+      ? db
+          .select({
+            id: logs.id,
+            status: logs.status,
+            rating: logs.rating,
+            completionTier: logs.completionTier,
+            hoursPlayed: logs.hoursPlayed,
+            platform: logs.platform,
+            reviewText: logs.reviewText,
+            hasSpoiler: logs.hasSpoiler,
+          })
+          .from(logs)
+          .where(and(eq(logs.userId, user.id), eq(logs.gameId, game.id)))
+          .limit(1)
+      : Promise.resolve([] as ExistingUserLog[]),
+  ]);
+
+  const reviews: ReviewEntry[] = rawReviews
+    .filter(
+      (row): row is typeof row & { reviewText: string } =>
+        Boolean(row.reviewText && row.reviewText.trim().length > 0)
+    )
+    .map((row) => ({
+      id: row.id,
+      username: row.username,
+      rating: row.rating,
+      status: row.status,
+      completionTier: row.completionTier,
+      hoursPlayed: row.hoursPlayed,
+      platform: row.platform,
+      reviewText: row.reviewText,
+      hasSpoiler: row.hasSpoiler,
+      formattedDate: REVIEW_DATE_FORMATTER.format(row.loggedAt),
+    }));
+
   const platforms = game.platforms ?? [];
+  const existingLog = existingLogRows[0] ?? null;
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
@@ -91,22 +159,14 @@ async function GameDetailContent({
             )}
           </div>
 
-          <div
-            aria-label="Playthrough logging action"
-            className="mt-4 w-full max-w-[240px] md:max-w-none"
-          >
-            <button
-              type="button"
-              disabled
-              className="flex min-h-[44px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-grouped)] px-4 py-2.5 text-[15px] font-semibold text-[var(--text-tertiary)]"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Log Playthrough</span>
-            </button>
-            <p className="mt-1.5 text-center text-[12px] text-[var(--text-tertiary)]">
-              Logging and rating coming next
-            </p>
-          </div>
+          <LogModal
+            gameId={game.id}
+            gameSlug={game.slug}
+            gameName={game.name}
+            platforms={platforms}
+            isAuthenticated={Boolean(user)}
+            existingLog={existingLog}
+          />
         </aside>
 
         <div className="min-w-0 space-y-8">
@@ -159,24 +219,11 @@ async function GameDetailContent({
                 Community Reviews
               </h2>
               <span className="text-[13px] text-[var(--text-tertiary)] tabular-nums">
-                {stats.totalLogs} {stats.totalLogs === 1 ? "Entry" : "Entries"}
+                {reviews.length} {reviews.length === 1 ? "Review" : "Reviews"}
               </span>
             </div>
 
-            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-grouped)] px-6 py-10 text-center">
-              <MessageSquare
-                className="mx-auto h-7 w-7 text-[var(--text-tertiary)]"
-                strokeWidth={1.6}
-                aria-hidden="true"
-              />
-              <p className="mt-3 text-[15px] font-semibold text-[var(--text-primary)]">
-                No Community Reviews Yet
-              </p>
-              <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
-                Spoiler-safe reviews and completion logs from players will
-                appear here.
-              </p>
-            </div>
+            <ReviewList reviews={reviews} />
           </section>
         </div>
       </div>
