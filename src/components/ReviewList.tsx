@@ -168,7 +168,17 @@ function ReviewCard({ review }: { review: ReviewEntry }) {
   );
 }
 
+type ReviewFilter = "all" | "completed_tier" | "ten_plus_hours";
+
+const FILTER_OPTIONS: Array<{ value: ReviewFilter; label: string }> = [
+  { value: "all", label: "All Reviews" },
+  { value: "completed_tier", label: "Main Story / 100%" },
+  { value: "ten_plus_hours", label: "10+ Hours Played" },
+];
+
 export function ReviewList({ reviews }: { reviews: ReviewEntry[] }) {
+  const [filter, setFilter] = useState<ReviewFilter>("all");
+
   if (reviews.length === 0) {
     return (
       <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-grouped)] px-6 py-10 text-center">
@@ -187,11 +197,78 @@ export function ReviewList({ reviews }: { reviews: ReviewEntry[] }) {
     );
   }
 
+  const filteredReviews = reviews.filter((review) => {
+    if (filter === "completed_tier") {
+      return (
+        review.completionTier === "MAIN_STORY" ||
+        review.completionTier === "COMPLETIONIST"
+      );
+    }
+    if (filter === "ten_plus_hours") {
+      return review.hoursPlayed !== null && review.hoursPlayed >= 10;
+    }
+    return true;
+  });
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-grouped)] divide-y divide-[var(--border-hairline)]">
-      {reviews.map((review) => (
-        <ReviewCard key={review.id} review={review} />
-      ))}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Filter reviews"
+          className="inline-flex flex-wrap gap-1 rounded-xl bg-[var(--bg-fill-tertiary)] p-1"
+        >
+          {FILTER_OPTIONS.map((option) => {
+            const isSelected = filter === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setFilter(option.value)}
+                className={`min-h-[32px] rounded-lg px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
+                  isSelected
+                    ? "bg-[var(--bg-canvas)] text-[var(--text-primary)] ring-1 ring-[var(--border-hairline)]"
+                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {filter !== "all" && (
+          <span className="text-[12px] text-[var(--text-tertiary)] tabular-nums">
+            Showing {filteredReviews.length} of {reviews.length}
+          </span>
+        )}
+      </div>
+
+      {filteredReviews.length === 0 ? (
+        <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-grouped)] px-6 py-10 text-center">
+          <p className="text-[15px] font-semibold text-[var(--text-primary)]">
+            No Reviews Match This Filter
+          </p>
+          <p className="mt-1 text-[14px] text-[var(--text-secondary)]">
+            Try viewing all reviews for this game.
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            className="mt-4 inline-flex min-h-[34px] items-center justify-center rounded-full bg-[var(--accent)] px-4 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            All Reviews
+          </button>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-grouped)] divide-y divide-[var(--border-hairline)]">
+          {filteredReviews.map((review) => (
+            <ReviewCard key={review.id} review={review} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

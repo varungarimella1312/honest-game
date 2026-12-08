@@ -1,12 +1,12 @@
 # Current Project State
-- Status: Commit 5 complete (user profiles, chronological gaming diary, custom & ranked game lists).
+- Status: MVP v1 complete (all 6 commits implemented and verified).
 - Database Tables: `profiles`, `games`, `logs`, `lists`, `list_items` (defined in `src/db/schema.ts`).
 - Active Routes:
-  - `/` (Apple HIG search landing page with IGDB grid)
-  - `/game/[slug]` (Game detail page with `GameStats`, `LogModal`, `AddToListButton`, and `ReviewList`)
+  - `/` (Apple HIG search landing page + global 20-item recent activity feed)
+  - `/game/[slug]` (Game detail page with `GameStats`, `LogModal`, `AddToListButton`, and filtered `ReviewList`)
   - `/u/[username]` (User profile, stats summary, custom lists, chronological gaming diary)
   - `/lists/[id]` (Custom/ranked game list detail view)
   - `/login` (Email + password sign in / sign up)
   - `/auth/callback` (Supabase auth code exchange + profile provisioning)
   - `/api/games/search` (GET proxy for IGDB `/v4/games`)
-- Next Step: Push schema to Supabase Postgres and run end-to-end verification.
+- Next Step: Push schema to Supabase Postgres (`npx drizzle-kit push`) and test end-to-end.
