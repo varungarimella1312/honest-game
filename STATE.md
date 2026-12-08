@@ -1,10 +1,12 @@
 # Current Project State
-- Status: Commit 4 complete (game logging Server Actions, `LogModal` sheet, spoiler-protected `ReviewList`).
+- Status: Commit 5 complete (user profiles, chronological gaming diary, custom & ranked game lists).
 - Database Tables: `profiles`, `games`, `logs`, `lists`, `list_items` (defined in `src/db/schema.ts`).
 - Active Routes:
   - `/` (Apple HIG search landing page with IGDB grid)
-  - `/game/[slug]` (Game detail page with `GameStats`, `LogModal`, and `ReviewList`)
+  - `/game/[slug]` (Game detail page with `GameStats`, `LogModal`, `AddToListButton`, and `ReviewList`)
+  - `/u/[username]` (User profile, stats summary, custom lists, chronological gaming diary)
+  - `/lists/[id]` (Custom/ranked game list detail view)
   - `/login` (Email + password sign in / sign up)
   - `/auth/callback` (Supabase auth code exchange + profile provisioning)
   - `/api/games/search` (GET proxy for IGDB `/v4/games`)
-- Next Step: Build Commit 5 (`/u/[username]` profile & game lists).
+- Next Step: Push schema to Supabase Postgres and run end-to-end verification.

@@ -6,12 +6,16 @@ import { connection } from "next/server";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { ChevronLeft, Gamepad2 } from "lucide-react";
 import { GameStats } from "@/components/GameStats";
+import {
+  AddToListButton,
+  type UserListSummary,
+} from "@/components/AddToListButton";
 import { LogModal, type ExistingUserLog } from "@/components/LogModal";
 import { ReviewList, type ReviewEntry } from "@/components/ReviewList";
 import { db } from "@/db";
-import { logs, profiles } from "@/db/schema";
+import { listItems, lists, logs, profiles } from "@/db/schema";
 import { getGameStats, getOrCacheGameBySlug } from "@/lib/games";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, ensureUserProfile } from "@/lib/supabase/server";
 
 const REVIEW_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -65,42 +69,71 @@ async function GameDetailContent({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [stats, rawReviews, existingLogRows] = await Promise.all([
-    getGameStats(game.id),
-    db
-      .select({
-        id: logs.id,
-        username: profiles.username,
-        rating: logs.rating,
-        status: logs.status,
-        completionTier: logs.completionTier,
-        hoursPlayed: logs.hoursPlayed,
-        platform: logs.platform,
-        reviewText: logs.reviewText,
-        hasSpoiler: logs.hasSpoiler,
-        loggedAt: logs.loggedAt,
-      })
-      .from(logs)
-      .innerJoin(profiles, eq(logs.userId, profiles.id))
-      .where(and(eq(logs.gameId, game.id), isNotNull(logs.reviewText)))
-      .orderBy(desc(logs.loggedAt)),
-    user
-      ? db
-          .select({
-            id: logs.id,
-            status: logs.status,
-            rating: logs.rating,
-            completionTier: logs.completionTier,
-            hoursPlayed: logs.hoursPlayed,
-            platform: logs.platform,
-            reviewText: logs.reviewText,
-            hasSpoiler: logs.hasSpoiler,
-          })
-          .from(logs)
-          .where(and(eq(logs.userId, user.id), eq(logs.gameId, game.id)))
-          .limit(1)
-      : Promise.resolve([] as ExistingUserLog[]),
-  ]);
+  const [stats, rawReviews, existingLogRows, userLists, userListItems, currentProfile] =
+    await Promise.all([
+      getGameStats(game.id),
+      db
+        .select({
+          id: logs.id,
+          username: profiles.username,
+          rating: logs.rating,
+          status: logs.status,
+          completionTier: logs.completionTier,
+          hoursPlayed: logs.hoursPlayed,
+          platform: logs.platform,
+          reviewText: logs.reviewText,
+          hasSpoiler: logs.hasSpoiler,
+          loggedAt: logs.loggedAt,
+        })
+        .from(logs)
+        .innerJoin(profiles, eq(logs.userId, profiles.id))
+        .where(and(eq(logs.gameId, game.id), isNotNull(logs.reviewText)))
+        .orderBy(desc(logs.loggedAt)),
+      user
+        ? db
+            .select({
+              id: logs.id,
+              status: logs.status,
+              rating: logs.rating,
+              completionTier: logs.completionTier,
+              hoursPlayed: logs.hoursPlayed,
+              platform: logs.platform,
+              reviewText: logs.reviewText,
+              hasSpoiler: logs.hasSpoiler,
+            })
+            .from(logs)
+            .where(and(eq(logs.userId, user.id), eq(logs.gameId, game.id)))
+            .limit(1)
+        : Promise.resolve([] as ExistingUserLog[]),
+      user
+        ? db
+            .select({
+              id: lists.id,
+              title: lists.title,
+              isRanked: lists.isRanked,
+            })
+            .from(lists)
+            .where(eq(lists.userId, user.id))
+            .orderBy(desc(lists.createdAt))
+        : Promise.resolve([]),
+      user
+        ? db
+            .select({ listId: listItems.listId })
+            .from(listItems)
+            .where(eq(listItems.gameId, game.id))
+        : Promise.resolve([]),
+      user ? ensureUserProfile(user) : Promise.resolve(null),
+    ]);
+
+  const listIdsContainingGame = new Set(
+    userListItems.map((item) => item.listId)
+  );
+  const formattedUserLists: UserListSummary[] = userLists.map((list) => ({
+    id: list.id,
+    title: list.title,
+    isRanked: list.isRanked,
+    hasGame: listIdsContainingGame.has(list.id),
+  }));
 
   const reviews: ReviewEntry[] = rawReviews
     .filter(
@@ -167,6 +200,15 @@ async function GameDetailContent({
             isAuthenticated={Boolean(user)}
             existingLog={existingLog}
           />
+
+          {user && currentProfile && (
+            <AddToListButton
+              gameId={game.id}
+              gameName={game.name}
+              username={currentProfile.username}
+              lists={formattedUserLists}
+            />
+          )}
         </aside>
 
         <div className="min-w-0 space-y-8">
